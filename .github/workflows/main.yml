@@ -4,10 +4,59 @@ on:
   push:
     branches: [main]
 
+# Queue instead of cancel so a run is never killed between pushing the bump and the tag.
 concurrency:
   group: main-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
     uses: ./.github/workflows/_test.yml
+
+  build:
+    name: Build and Bump Version
+    runs-on: ubuntu-latest
+    needs: test
+    permissions:
+      contents: write
+
+    steps:
+      # Check out the branch tip, not the triggering sha, so queued runs include earlier bumps.
+      - name: Git checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci
+
+      # Root first to get the next version, then sync the workspaces to it (mirrors scripts/release.js).
+      - name: Bump patch version
+        run: |
+          VERSION=$(npm version patch --no-git-tag-version)
+          npm version "$VERSION" --workspaces --no-git-tag-version
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - run: npm run build:quill
+
+      - name: Pack
+        run: npm pack
+        working-directory: packages/quill/dist
+
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "$VERSION [skip ci]"
+          git tag "$VERSION"
+          git push origin main "$VERSION"
+
+      - name: Archive npm package tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: quill-${{ env.VERSION }}
+          path: packages/quill/dist/*.tgz
