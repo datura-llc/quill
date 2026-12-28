@@ -29,7 +29,8 @@ class Formula extends Embed {
 
   html() {
     const { formula } = this.value();
-    return `<span>${escapeText(formula ?? '')}</span>`;
+    // Parchment reports an empty value as `true`.
+    return `<span>${escapeText(typeof formula === 'string' ? formula : '')}</span>`;
   }
 }
 

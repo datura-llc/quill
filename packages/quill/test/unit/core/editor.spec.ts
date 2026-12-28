@@ -1454,6 +1454,20 @@ describe('Editor', () => {
           '<a href="https://example.com/v?a=1&amp;b=2">https://example.com/v?a=1&amp;b=2</a>',
         );
       });
+
+      test('formula and video without a value', () => {
+        vi.stubGlobal('katex', { render: () => {} });
+        const editor = createEditor(
+          new Delta().insert({ formula: 'x' }).insert({ video: '#' }),
+        );
+        editor.scroll.domNode
+          .querySelector('.ql-formula')
+          ?.removeAttribute('data-value');
+        editor.scroll.domNode.querySelector('iframe')?.removeAttribute('src');
+        expect(editor.getHTML(0, 3)).toEqual(
+          '<p><span></span></p><a href=""></a>',
+        );
+      });
     });
 
     test('multiline code', () => {
