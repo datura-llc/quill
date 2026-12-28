@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
 
-# Queue instead of cancel so a run is never killed between pushing the bump and the tag.
+# Never kill a run that is releasing. GitHub keeps only the newest waiting run, so merges in quick
+# succession can share one version; the newest run contains them all.
 concurrency:
   group: main-build
   cancel-in-progress: false
@@ -21,11 +22,9 @@ jobs:
       contents: write
 
     steps:
-      # Check out the branch tip, not the triggering sha, so queued runs include earlier bumps.
+      # Release exactly the commit the tests ran on (the triggering sha).
       - name: Git checkout
         uses: actions/checkout@v4
-        with:
-          ref: main
 
       - name: Use Node.js
         uses: actions/setup-node@v4
@@ -47,16 +46,18 @@ jobs:
         run: npm pack
         working-directory: packages/quill/dist
 
+      # Before the push: once the tag exists, a re-run can't get back here.
+      - name: Archive npm package tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: quill-${{ env.VERSION }}
+          path: packages/quill/dist/*.tgz
+
       - name: Commit and tag
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "$VERSION [skip ci]"
           git tag "$VERSION"
-          git push origin main "$VERSION"
-
-      - name: Archive npm package tarball
-        uses: actions/upload-artifact@v4
-        with:
-          name: quill-${{ env.VERSION }}
-          path: packages/quill/dist/*.tgz
+          # All or nothing: if main has moved on, neither the bump nor the tag lands; the next run releases.
+          git push --atomic origin HEAD:main "$VERSION"
