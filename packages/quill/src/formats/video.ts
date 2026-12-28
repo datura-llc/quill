@@ -53,7 +53,9 @@ class Video extends BlockEmbed {
 
   html() {
     const { video } = this.value();
-    const href = escapeText(this.statics.sanitize(video ?? ''));
+    // Parchment reports an empty value as `true`.
+    const url = typeof video === 'string' ? video : '';
+    const href = escapeText(this.statics.sanitize(url));
     return `<a href="${href}">${href}</a>`;
   }
 }
